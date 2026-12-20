@@ -89,8 +89,8 @@ display:
   scale: 0.8               # HUD display scale factor
 
 trajectory:
-  dir: "csv_480x240"       # 4 file CSV đã quy đổi về đúng gốc tọa độ map 480 x 240 cm
-  offset_xy_cm: [0.0, 0.0] # Không cần cộng thêm offset vì csv_480x240/ đã cùng gốc (0, 0) với map 480x240
+  dir: "csv"               # Dùng trực tiếp 4 file CSV gốc (A_figure_eight xuất phát tại 2.35, 1.06 m)
+  offset_xy_cm: [0.0, 0.0] # Không tịnh tiến thêm
   start_pos_tol_cm: 5.0    # Ngưỡng sai số vị trí đặt xe xuất phát (cm) - vượt quá sẽ cảnh báo
   start_yaw_tol_deg: 8.0   # Ngưỡng sai số góc đầu xe xuất phát (độ) - vượt quá sẽ cảnh báo
   max_cte_warn_cm: 20.0    # Ngưỡng cảnh báo lệch quỹ đạo khi xe đang chạy (cm)
