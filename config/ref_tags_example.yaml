@@ -1,0 +1,8 @@
+# Toa do 5 AprilTag (ID 10..13 o 4 goc + ID 0 o giua), cung cao 15 cm
+# He toa do chuan map 480 x 240 cm:
+
+10: [0.0, 0.0]
+11: [0.0, 240.0]
+12: [480.0, 240.0]
+13: [480.0, 0.0]
+0: [240.0, 120.0]

@@ -1,0 +1,96 @@
+# Overhead Camera & AprilTag (tag36h11) Autonomous Vehicle Localization System
+# Configuration for NMPC State Estimation Pipeline
+
+arena:
+  width_cm: 486.0          # +X_w axis length (4.86 m)
+  height_cm: 303.0         # +Y_w axis length (3.03 m)
+  origin_corner: "bottom_left"  # O_w(0, 0), +Z_w vertically upward (right-hand rule)
+
+camera:
+  source: 0                # Camera index (int), RTSP URL, or video file path
+  width: 1280              # Capture width in pixels
+  height: 720              # Capture height in pixels
+  fps: 60                  # Target capture FPS (>= 30 FPS)
+  fourcc: "MJPG"           # Pixel format for low-latency USB capture
+  auto_exposure: 1         # OpenCV V4L2/DSHOW manual exposure mode (1 = manual on V4L2, 0.25 on DSHOW)
+  exposure: -6.0           # Fixed exposure to eliminate motion blur (camera-dependent)
+  gain: 0.0                # Fixed gain (optional, set null to skip)
+  buffer_size: 1           # Minimize capture queue latency
+
+calibration:
+  data_path: "config/calibration_data.npz"
+  undistort_alpha: 0.0     # 0.0 = cắt sạch viền đen (khuyên dùng), 1.0 = giữ toàn bộ pixel (có viền đen cong)
+
+birdseye:                  # Ảnh nhìn thẳng từ trên xuống (top-down) để kiểm tra/hiển thị
+  px_per_cm: 2.0           # Độ phân giải ảnh top-down (2 px = 1 cm)
+  x_range_cm: [-20.0, 500.0]
+  y_range_cm: [-20.0, 260.0]
+  crop_valid: true         # Tự cắt bỏ vùng đen nằm ngoài tầm nhìn camera
+
+apriltag:
+  families: "tag36h11"
+  nthreads: 4
+  quad_decimate: 1.0         # Tối ưu cho tag ~15.1 cm ở độ cao ~3.2 m (đổi 2.0 nếu cần tăng FPS)
+  quad_sigma: 0.0
+  refine_edges: 1
+  decode_sharpening: 0.25
+  min_decision_margin: 25.0  # Reject low-confidence false detections
+  max_hamming: 0             # Maximum bit errors allowed
+  target_tag_ids: [0]        # Chỉ track Tag 0 (xe), bỏ qua các tag sàn 10, 11, 12, 13
+
+geometry:
+  H_cam_cm: 310.0          # Vertical height of camera optical center above floor (cm)
+  h_tag_cm: 0.0           # Vertical height of AprilTag plane mounted on vehicle above floor (cm)
+  # Corner indices defining front and back edges in pupil-apriltags corner order [0, 1, 2, 3].
+  # pupil-apriltags: tag in đặt thẳng -> [0]=trên-phải, [1]=trên-trái, [2]=dưới-trái, [3]=dưới-phải.
+  # Mép "FRONT" (dòng chữ phía trên ảnh in) = góc [0, 1].
+  front_edge_indices: [0, 1]
+  back_edge_indices: [2, 3]
+  yaw_offset_rad: 0.0384   # Bù lệch dán tag +2.20 deg so với trục tiến thẳng của xe
+  # Body-frame offset from tag center to tracked vehicle reference point (cm)
+  # (0.0, 0.0) = chính giữa tâm AprilTag (trọng tâm xe)
+  rear_axle_offset_cm:
+    l_x: 0.0
+    l_y: 0.0
+
+kalman_filter:
+  max_occlusion_s: 0.20    # Maximum allowed tag occlusion before tracking_valid -> False
+  default_dt_s: 0.0333     # Fallback dt on initialization (30 Hz)
+  min_dt_s: 0.001          # Clamp minimum dt (s)
+  max_dt_s: 0.25           # Clamp maximum dt (s)
+  # Process noise standard deviations (continuous white-noise acceleration model)
+  process_noise:
+    accel_xy_mps2: 2.5     # Linear acceleration process noise std (m/s^2)
+    accel_yaw_radps2: 4.0  # Angular acceleration process noise std (rad/s^2)
+  # Measurement noise variances for z = [x_m, y_m, yaw_rad]
+  measurement_noise:
+    pos_x_m: 0.005         # Position X measurement std (m) ~ 0.5 cm
+    pos_y_m: 0.005         # Position Y measurement std (m) ~ 0.5 cm
+    yaw_rad: 0.02          # Heading measurement std (rad) ~ 1.15 deg
+  # Initial state covariance diagonal [x, y, vx, vy, yaw, omega]
+  initial_covariance_diag: [0.05, 0.05, 1.0, 1.0, 0.1, 1.0]
+
+udp:
+  enabled: true
+  target_ip: "127.0.0.1"
+  target_port: 5005
+  format: "binary"         # "binary" (struct.pack '<dIdddddB', 53 bytes) or "json"
+
+logging:
+  enabled: true
+  output_dir: "logs"
+  filename_prefix: "nmpc_localization"
+  queue_maxsize: 4096
+  flush_interval_rows: 50
+
+display:
+  enabled: false           # Enable lightweight OpenCV HUD overlay
+  window_name: "Overhead AprilTag Localization (NMPC)"
+  scale: 0.8               # HUD display scale factor
+
+trajectory:
+  dir: "csv_480x240"       # 4 file CSV đã quy đổi về đúng gốc tọa độ map 480 x 240 cm
+  offset_xy_cm: [0.0, 0.0] # Không cần cộng thêm offset vì csv_480x240/ đã cùng gốc (0, 0) với map 480x240
+  start_pos_tol_cm: 5.0    # Ngưỡng sai số vị trí đặt xe xuất phát (cm) - vượt quá sẽ cảnh báo
+  start_yaw_tol_deg: 8.0   # Ngưỡng sai số góc đầu xe xuất phát (độ) - vượt quá sẽ cảnh báo
+  max_cte_warn_cm: 20.0    # Ngưỡng cảnh báo lệch quỹ đạo khi xe đang chạy (cm)

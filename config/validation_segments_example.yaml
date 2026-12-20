@@ -1,0 +1,27 @@
+# File mẫu các đoạn thẳng kiểm định chéo sai số mét (mục tiêu < 0.5 cm)
+# Dùng cho lệnh:
+#   python tools/validate_metric_lines.py --source 0 --mode tags --segments config/validation_segments_example.yaml --tag-height-cm 0.0
+#
+# Đặt các tag kiểm định phẳng trên sàn (không dùng lại y hệt các điểm đã hiệu chuẩn nếu muốn kiểm định độc lập),
+# dùng thước thép / thước laser đo khoảng cách thực giữa tâm 2 tag (cm) và điền vào real_length_cm.
+
+segments:
+  - name: "Doan_Ngang_X"
+    tag_a: 10
+    tag_b: 11
+    real_length_cm: 326.0
+
+  - name: "Doan_Doc_Y"
+    tag_a: 11
+    tag_b: 12
+    real_length_cm: 183.0
+
+  - name: "Duong_Cheo_1"
+    tag_a: 10
+    tag_b: 12
+    real_length_cm: 373.85
+
+  - name: "Tam_Den_Goc"
+    tag_a: 14
+    tag_b: 13
+    real_length_cm: 187.02

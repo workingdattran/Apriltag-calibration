@@ -1,0 +1,18 @@
+# Phương án dự phòng: hiệu chuẩn Homography bằng 1 HÌNH CHỮ NHẬT ĐÃ BIẾT KÍCH THƯỚC
+# (không cần đo toạ độ tuyệt đối của từng tag).
+#
+# Ví dụ: hình chữ nhật đen lớn vẽ giữa sân, hoặc một khối N x M viên gạch lát.
+# 1) Đo chiều rộng W (theo trục X) và chiều cao Hh (theo trục Y) của hình chữ nhật bằng thước thép.
+# 2) Đo toạ độ góc dưới-trái (X0, Y0) của nó so với gốc O_w (nếu chỉ cần ảnh vuông góc, có thể để 0, 0).
+# 3) Điền 4 góc theo THỨ TỰ CLICK: dưới-trái -> trên-trái -> trên-phải -> dưới-phải
+#    (dưới = phía gốc toạ độ Y nhỏ, trái = phía X nhỏ).
+#
+# Chạy:
+#   python tools/calibrate_homography.py --source 1 --mode click --ref-points config/ref_rect_example.yaml
+# rồi click đúng 4 góc theo thứ tự trên, nhấn ENTER.
+#
+# Ví dụ dưới: hình chữ nhật 200 x 120 cm, góc dưới-trái tại (150, 60) cm. HÃY THAY BẰNG SỐ ĐO THẬT.
+- [0.0, 0.0]    # dưới-trái
+- [0.0, 240.0]   # trên-trái
+- [420.0, 240.0]   # trên-phải
+- [420.0, 0.0]    # dưới-phải
