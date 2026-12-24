@@ -2,8 +2,8 @@
 # Configuration for NMPC State Estimation Pipeline
 
 arena:
-  width_cm: 486.0          # +X_w axis length (4.86 m)
-  height_cm: 303.0         # +Y_w axis length (3.03 m)
+  width_cm: 480.0          # +X_w axis length (4.80 m)
+  height_cm: 240.0         # +Y_w axis length (2.40 m)
   origin_corner: "bottom_left"  # O_w(0, 0), +Z_w vertically upward (right-hand rule)
 
 camera:
@@ -89,8 +89,8 @@ display:
   scale: 0.8               # HUD display scale factor
 
 trajectory:
-  dir: "csv"               # Dùng trực tiếp 4 file CSV gốc (A_figure_eight xuất phát tại 2.35, 1.06 m)
-  offset_xy_cm: [0.0, 0.0] # Không tịnh tiến thêm
+  dir: "csv_480x240"       # Bo 4 quy dao da chuan hoa tam giua map 480x240 cm (+0.30 m X)
+  offset_xy_cm: [0.0, 0.0] # Khong tinh tien them
   start_pos_tol_cm: 5.0    # Ngưỡng sai số vị trí đặt xe xuất phát (cm) - vượt quá sẽ cảnh báo
   start_yaw_tol_deg: 8.0   # Ngưỡng sai số góc đầu xe xuất phát (độ) - vượt quá sẽ cảnh báo
   max_cte_warn_cm: 20.0    # Ngưỡng cảnh báo lệch quỹ đạo khi xe đang chạy (cm)
