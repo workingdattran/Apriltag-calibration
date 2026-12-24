@@ -192,27 +192,56 @@ def draw_birdseye_hud(
             color = (0, 165, 255)
         cv2.arrowedLine(view, p0, p1, color, 2, tipLength=0.25)
         cv2.circle(view, p0, 5, color, -1)
-        cv2.putText(
-            view,
-            f"ID{st.tag_id} ({st.x_m:.2f},{st.y_m:.2f})m {math.degrees(st.yaw_rad):+.0f}deg",
-            (p0[0] + 8, p0[1] - 8),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.45,
-            color,
-            1,
-            cv2.LINE_AA,
-        )
 
     cv2.putText(
         view,
         f"TOP-DOWN | FPS: {fps:5.1f} | Latency: {latency_ms:5.2f} ms",
         (10, 22),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.6,
+        0.58,
         (255, 255, 0),
         2,
         cv2.LINE_AA,
     )
+
+    # Thanh header riêng phía trên cùng để hiển thị rõ tọa độ X, Y, yaw (không bị đè lên quỹ đạo/mũi tên)
+    bar_h = max(42, 34 * max(1, len(states)))
+    header = np.full((bar_h, view.shape[1], 3), (28, 28, 32), dtype=np.uint8)
+    if not states:
+        cv2.putText(
+            header,
+            "CAMERA POSE | Chua nhan dien duoc AprilTag (ID0)",
+            (12, 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            (140, 140, 255),
+            2,
+            cv2.LINE_AA,
+        )
+    else:
+        for idx, st in enumerate(states):
+            color = (80, 255, 80) if st.tracking_valid else (80, 80, 255)
+            if st.occluded and st.tracking_valid:
+                color = (0, 190, 255)
+            yaw_deg = math.degrees(st.yaw_rad)
+            pose_txt = (
+                f"ID{st.tag_id}  |  X = {st.x_m:.4f} m   "
+                f"Y = {st.y_m:.4f} m   "
+                f"Yaw = {yaw_deg:+.2f} deg   "
+                f"(v={st.v_mps:.2f} m/s)"
+            )
+            cv2.putText(
+                header,
+                pose_txt,
+                (12, 28 + idx * 32),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.68,
+                color,
+                2,
+                cv2.LINE_AA,
+            )
+
+    view = np.vstack([header, view])
     if scale != 1.0:
         view = cv2.resize(view, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return view
@@ -370,12 +399,16 @@ def main() -> None:
     camera.start()
     frame_size = camera.frame_size
 
-    # Stage 1: Preprocessor (precomputed LUT remap)
+    # Stage 1: Preprocessor (precomputed LUT remap + optional CLAHE anti-glare)
+    clahe_grid = calib_cfg.get("clahe_tile_grid", [8, 8])
     preprocessor = ImagePreprocessor(
         K=calib_data["K"],
         D=calib_data["D"],
         image_size=frame_size,
         alpha=0.0 if is_mock else float(calib_cfg.get("undistort_alpha", 0.0)),
+        clahe_enabled=bool(calib_cfg.get("clahe_enabled", False)),
+        clahe_clip_limit=float(calib_cfg.get("clahe_clip_limit", 2.0)),
+        clahe_tile_grid=(int(clahe_grid[0]), int(clahe_grid[1])),
     )
 
     # Stage 2: AprilTag Detector (tag36h11)

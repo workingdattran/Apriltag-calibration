@@ -1,0 +1,2 @@
+route,mode,camera_x_m,camera_y_m,camera_yaw_deg,x0_m,y0_m,yaw0_deg,ref_minus_x_cm,ref_minus_y_cm,ref_minus_yaw_deg
+A,actor_adapt,2.65,1.06,134.0,2.35,1.06,134.0,-0.35868148000002265,-0.00017164000001290702,-0.21435483695276503

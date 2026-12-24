@@ -1,0 +1,2 @@
+route,mode,camera_x_m,camera_y_m,camera_yaw_deg,x0_m,y0_m,yaw0_deg,ref_minus_x_cm,ref_minus_y_cm,ref_minus_yaw_deg
+B,critic_adapt,1.01,0.36,8.1,0.71,0.36,8.1,0.6150814800000015,-0.4678207699999992,-1.090548925928534

@@ -1,0 +1,2 @@
+route,mode,camera_x_m,camera_y_m,camera_yaw_deg,x0_m,y0_m,yaw0_deg,ref_minus_x_cm,ref_minus_y_cm,ref_minus_yaw_deg
+B,fixed,1.02,0.35,8.3,0.72,0.35,8.3,-0.3849185199999994,0.5321792300000017,-1.290548925928535

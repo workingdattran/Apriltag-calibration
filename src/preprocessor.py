@@ -22,11 +22,22 @@ class ImagePreprocessor:
         D: np.ndarray,
         image_size: Tuple[int, int],
         alpha: float = 0.0,
+        clahe_enabled: bool = False,
+        clahe_clip_limit: float = 2.0,
+        clahe_tile_grid: Tuple[int, int] = (8, 8),
     ) -> None:
         self.K = np.asarray(K, dtype=np.float64).reshape(3, 3)
         self.D = np.asarray(D, dtype=np.float64).ravel()
         self.width, self.height = int(image_size[0]), int(image_size[1])
         self.alpha = float(alpha)
+        self._clahe = (
+            cv2.createCLAHE(
+                clipLimit=float(clahe_clip_limit),
+                tileGridSize=(int(clahe_tile_grid[0]), int(clahe_tile_grid[1])),
+            )
+            if clahe_enabled
+            else None
+        )
 
         # Precompute optimal new camera matrix and remap LUTs once
         self.new_K, self.roi = cv2.getOptimalNewCameraMatrix(
@@ -82,16 +93,19 @@ class ImagePreprocessor:
         return raw.reshape(-1, 2)
 
     def process(self, frame: np.ndarray) -> np.ndarray:
-        """Convert BGR frame to Grayscale and undistort via precomputed LUT remap."""
+        """Convert BGR frame to Grayscale, undistort via precomputed LUT remap, and apply optional CLAHE."""
         if frame.ndim == 3:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         else:
             gray = frame
 
-        return cv2.remap(
+        undist = cv2.remap(
             gray,
             self.map_x,
             self.map_y,
             interpolation=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_CONSTANT,
         )
+        if self._clahe is not None:
+            return self._clahe.apply(undist)
+        return undist

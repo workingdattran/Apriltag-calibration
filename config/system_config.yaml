@@ -13,13 +13,16 @@ camera:
   fps: 60                  # Target capture FPS (>= 30 FPS)
   fourcc: "MJPG"           # Pixel format for low-latency USB capture
   auto_exposure: 1         # OpenCV V4L2/DSHOW manual exposure mode (1 = manual on V4L2, 0.25 on DSHOW)
-  exposure: -6.0           # Fixed exposure to eliminate motion blur (camera-dependent)
+  exposure: -7.0           # Giảm phơi sáng chống cháy lóa đèn trần & chống nhòe chuyển động
   gain: 0.0                # Fixed gain (optional, set null to skip)
   buffer_size: 1           # Minimize capture queue latency
 
 calibration:
   data_path: "config/calibration_data.npz"
   undistort_alpha: 0.0     # 0.0 = cắt sạch viền đen (khuyên dùng), 1.0 = giữ toàn bộ pixel (có viền đen cong)
+  clahe_enabled: true      # Cân bằng sáng cục bộ chống lóa ánh sáng đèn phản chiếu
+  clahe_clip_limit: 2.0
+  clahe_tile_grid: [8, 8]
 
 birdseye:                  # Ảnh nhìn thẳng từ trên xuống (top-down) để kiểm tra/hiển thị
   px_per_cm: 2.0           # Độ phân giải ảnh top-down (2 px = 1 cm)
@@ -33,8 +36,8 @@ apriltag:
   quad_decimate: 1.0         # Tối ưu cho tag ~15.1 cm ở độ cao ~3.2 m (đổi 2.0 nếu cần tăng FPS)
   quad_sigma: 0.0
   refine_edges: 1
-  decode_sharpening: 0.25
-  min_decision_margin: 25.0  # Reject low-confidence false detections
+  decode_sharpening: 0.5
+  min_decision_margin: 15.0  # Nới nhẹ ngưỡng để giữ tag ở vùng bị lóa nhẹ
   max_hamming: 0             # Maximum bit errors allowed
   target_tag_ids: [0]        # Chỉ track Tag 0 (xe), bỏ qua các tag sàn 10, 11, 12, 13
 
@@ -54,7 +57,7 @@ geometry:
     l_y: 0.0
 
 kalman_filter:
-  max_occlusion_s: 0.20    # Maximum allowed tag occlusion before tracking_valid -> False
+  max_occlusion_s: 0.35    # Giữ mượt dự đoán qua điểm lóa đèn ngắn trước khi báo mất tracking
   default_dt_s: 0.0333     # Fallback dt on initialization (30 Hz)
   min_dt_s: 0.001          # Clamp minimum dt (s)
   max_dt_s: 0.25           # Clamp maximum dt (s)
