@@ -22,7 +22,7 @@ calibration:
   undistort_alpha: 0.0     # 0.0 = cắt sạch viền đen (khuyên dùng), 1.0 = giữ toàn bộ pixel (có viền đen cong)
   anti_glare_enabled: true # Nén vùng lóa trắng (đèn trần phản chiếu sàn) + tự động lọc lại khi mất tag
   glare_threshold: 225     # Điểm ảnh > 225 bị xem là vùng lóa trắng
-  glare_target: 190        # Nén độ sáng vùng lóa về quanh ~190-206 để không phá tương phản viền tag
+  glare_target: 175        # Nén độ sáng vùng lóa về quanh ~190-206 để không phá tương phản viền tag
   clahe_enabled: true      # Cân bằng sáng cục bộ chống lóa ánh sáng đèn phản chiếu
   clahe_clip_limit: 2.0
   clahe_tile_grid: [8, 8]
