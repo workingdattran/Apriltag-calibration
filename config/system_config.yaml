@@ -10,7 +10,7 @@ camera:
   source: 0                # Camera index (int), RTSP URL, or video file path
   width: 1280              # Capture width in pixels
   height: 720              # Capture height in pixels
-  fps: 60                  # Target capture FPS (>= 30 FPS)
+  fps: 30                # Target capture FPS (>= 30 FPS)
   fourcc: "MJPG"           # Pixel format for low-latency USB capture
   auto_exposure: 1         # OpenCV V4L2/DSHOW manual exposure mode (1 = manual on V4L2, 0.25 on DSHOW)
   exposure: -7.0           # Giảm phơi sáng chống cháy lóa đèn trần & chống nhòe chuyển động
@@ -97,3 +97,5 @@ trajectory:
   start_pos_tol_cm: 5.0    # Ngưỡng sai số vị trí đặt xe xuất phát (cm) - vượt quá sẽ cảnh báo
   start_yaw_tol_deg: 8.0   # Ngưỡng sai số góc đầu xe xuất phát (độ) - vượt quá sẽ cảnh báo
   max_cte_warn_cm: 20.0    # Ngưỡng cảnh báo lệch quỹ đạo khi xe đang chạy (cm)
+  record_video: true       # Tự động quay video MP4 khung hình HUD khi ở STATE 2 (RUNNING)
+  video_fps: 25.0          # Tốc độ khung hình file video MP4 xuất ra

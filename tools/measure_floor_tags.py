@@ -92,10 +92,10 @@ def main() -> None:
                     cv2.circle(view, p_v, 6, col, -1)
                     cv2.putText(
                         view,
-                        f"ID{det.tag_id}: ({xy[0]:.1f}, {xy[1]:.1f}) cm",
+                        f"ID{det.tag_id}: ({xy[0]:.3f}, {xy[1]:.3f}) cm | ({xy[0]/100.0:.5f}, {xy[1]/100.0:.5f}) m",
                         (p_v[0] + 8, p_v[1] - 8),
                         cv2.FONT_HERSHEY_SIMPLEX,
-                        0.55,
+                        0.50,
                         col,
                         2,
                         cv2.LINE_AA,
@@ -104,7 +104,13 @@ def main() -> None:
                 cv2.imshow(win, view)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord(" "):
-                    print("  [MOC]", " | ".join(f"ID{t}=({x:.2f}, {y:.2f})cm" for t, x, y in snapshot_coords))
+                    print(
+                        "  [MOC]",
+                        " | ".join(
+                            f"ID{t}=({x:.3f}, {y:.3f}) cm / ({x/100.0:.5f}, {y/100.0:.5f}) m"
+                            for t, x, y in snapshot_coords
+                        ),
+                    )
                 elif key in (ord("q"), ord("Q"), 27):
                     break
         finally:
@@ -164,9 +170,12 @@ def main() -> None:
         raw_xy = mapper.pixel_to_floor(det.center.reshape(1, 2))[0]
         xy = kinematics.correct_parallax(raw_xy)
         coords[det.tag_id] = xy
-        line = f"{det.tag_id}: [{xy[0]:.1f}, {xy[1]:.1f}]"
+        line = f"{det.tag_id}: [{xy[0]:.3f}, {xy[1]:.3f}]"
         yaml_lines.append(line)
-        print(f"  Tag {det.tag_id:>2d} | px=({det.center[0]:6.1f}, {det.center[1]:6.1f}) -> world=({xy[0]:6.1f}, {xy[1]:6.1f}) cm")
+        print(
+            f"  Tag {det.tag_id:>2d} | px=({det.center[0]:8.3f}, {det.center[1]:8.3f}) -> "
+            f"world=({xy[0]:9.3f}, {xy[1]:9.3f}) cm | ({xy[0]/100.0:.5f}, {xy[1]/100.0:.5f}) m"
+        )
 
     if args.save:
         out_path = Path(args.save)

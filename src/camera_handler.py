@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -65,7 +66,13 @@ class CameraHandler:
         if self._thread is not None and self._thread.is_alive():
             return
 
-        self._cap = cv2.VideoCapture(self.source)
+        if not self._is_file_source and isinstance(self.source, int) and sys.platform == "win32":
+            self._cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
+            if not self._cap.isOpened():
+                self._cap.release()
+                self._cap = cv2.VideoCapture(self.source)
+        else:
+            self._cap = cv2.VideoCapture(self.source)
         if not self._cap.isOpened():
             raise RuntimeError(f"Failed to open video source: {self.source!r}")
 
@@ -85,6 +92,19 @@ class CameraHandler:
                 self._cap.set(cv2.CAP_PROP_EXPOSURE, float(self.exposure))
             if self.gain is not None:
                 self._cap.set(cv2.CAP_PROP_GAIN, float(self.gain))
+
+            try:
+                backend_name = self._cap.getBackendName()
+            except Exception:
+                backend_name = "unknown"
+            actual_w = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            actual_h = int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            actual_fps = self._cap.get(cv2.CAP_PROP_FPS)
+            actual_exp = self._cap.get(cv2.CAP_PROP_EXPOSURE)
+            print(
+                f"[CAM] Backend={backend_name} | {actual_w}x{actual_h} @ {actual_fps:.1f} FPS | "
+                f"exp={actual_exp}"
+            )
 
         self._stop_event.clear()
         self._thread = threading.Thread(

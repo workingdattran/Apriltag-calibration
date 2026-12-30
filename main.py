@@ -312,7 +312,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--runs-dir",
         type=str,
         default="runs",
-        help="Thư mục lưu file quỹ đạo .csv và ảnh frame .png sau mỗi lượt chạy.",
+        help="Thư mục lưu file quỹ đạo .csv, ảnh frame .png và video .mp4 sau mỗi lượt chạy.",
+    )
+    parser.add_argument(
+        "--no-video",
+        action="store_true",
+        help="Tắt tự động quay video MP4 khung hình HUD khi chạy STATE 2 (RUNNING).",
+    )
+    parser.add_argument(
+        "--video-fps",
+        type=float,
+        default=None,
+        help="Tốc độ khung hình (FPS) của file video MP4 xuất ra (mặc định lấy từ system_config.yaml).",
     )
     parser.add_argument(
         "--udp-format",
@@ -472,6 +483,8 @@ def main() -> None:
     traj_cfg = cfg.get("trajectory", {})
     if (show_display and args.birdseye) or args.traj:
         traj_off = traj_cfg.get("offset_xy_cm", [0.0, 0.0])
+        record_video = bool(traj_cfg.get("record_video", True)) and not args.no_video
+        video_fps = float(args.video_fps) if args.video_fps is not None else float(traj_cfg.get("video_fps", 25.0))
         traj_mgr = TrajectoryOverlayManager(
             traj_dir=args.traj_dir or str(traj_cfg.get("dir", "csv")),
             initial=args.traj,
@@ -480,14 +493,17 @@ def main() -> None:
             max_cte_warn_cm=float(traj_cfg.get("max_cte_warn_cm", 20.0)),
             runs_dir=args.runs_dir,
             offset_xy_cm=(float(traj_off[0]), float(traj_off[1])),
+            record_video=record_video,
+            video_fps=video_fps,
         )
     if show_display and args.birdseye:
         rectifier = build_rectifier_from_config(
             mapper.H, frame_size, cfg.get("birdseye", {})
         )
         if traj_mgr is not None and traj_mgr.keys:
+            rec_note = f" + video MP4 ({traj_mgr.video_fps:.0f} FPS)" if traj_mgr.record_video else ""
             print(
-                f"  Trajectories : {traj_mgr.keys} (STATE 1 ALIGN: [1-4]=doi A-D, [R]=khoi hanh | STATE 2 RUNNING: [F]=luu CSV+anh)"
+                f"  Trajectories : {traj_mgr.keys} (STATE 1 ALIGN: [1-4]=doi A-D, [R]=khoi hanh | STATE 2 RUNNING: [F]=luu CSV+anh{rec_note})"
             )
 
     stop_requested = False
@@ -595,6 +611,8 @@ def main() -> None:
                     hud = draw_birdseye_hud(
                         gray_undist, rectifier, states, avg_fps, latency_ms, hud_scale, traj_mgr=traj_mgr
                     )
+                    if traj_mgr is not None:
+                        traj_mgr.write_video_frame(hud)
                 else:
                     hud = draw_hud(
                         gray_undist, detections, states, mapper, avg_fps, latency_ms, hud_scale
@@ -609,8 +627,10 @@ def main() -> None:
             if args.max_frames > 0 and frames_processed >= args.max_frames:
                 break
     finally:
-        if traj_mgr is not None and traj_mgr.is_running and traj_mgr.run_records:
-            traj_mgr.finish_and_save_run()
+        if traj_mgr is not None:
+            if traj_mgr.is_running and traj_mgr.run_records:
+                traj_mgr.finish_and_save_run()
+            traj_mgr.close()
         camera.stop()
         udp_broadcaster.close()
         csv_logger.stop()

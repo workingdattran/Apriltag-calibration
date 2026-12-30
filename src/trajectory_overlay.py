@@ -1,5 +1,5 @@
 """Quản lý quỹ đạo tham chiếu (csv/), luồng thực nghiệm 2 trạng thái (ALIGN -> RUNNING),
-cảnh báo đặt xe xuất phát, vẽ vệt xe di chuyển, và xuất kết quả (.csv + ảnh frame .png).
+cảnh báo đặt xe xuất phát, vẽ vệt xe di chuyển, và xuất kết quả (.csv + ảnh frame .png + video .mp4).
 """
 
 from __future__ import annotations
@@ -237,6 +237,8 @@ class TrajectoryOverlayManager:
         max_cte_warn_cm: float = 20.0,
         runs_dir: Union[str, Path] = "runs",
         offset_xy_cm: Tuple[float, float] = (0.0, 0.0),
+        record_video: bool = True,
+        video_fps: float = 25.0,
     ) -> None:
         self.offset_xy_cm = (float(offset_xy_cm[0]), float(offset_xy_cm[1]))
         self.trajectories: Dict[str, ReferenceTrajectory] = load_trajectories(
@@ -249,13 +251,22 @@ class TrajectoryOverlayManager:
         self.start_pos_tol_cm = float(start_pos_tol_cm)
         self.start_yaw_tol_deg = float(start_yaw_tol_deg)
         self.max_cte_warn_cm = float(max_cte_warn_cm)
+        self.record_video = bool(record_video)
+        self.video_fps = max(1.0, float(video_fps))
 
         # 2-State machine: ALIGN (State 1) -> RUNNING (State 2)
         self.state: str = self.STATE_ALIGN
         self.run_start_ts: Optional[float] = None
+        self.run_stamp: Optional[str] = None
         self.run_records: List[Dict[str, Any]] = []
         self.trails_cm: Dict[int, Deque[Tuple[float, float]]] = {}
         self.trail_maxlen = int(trail_maxlen)
+
+        self._video_writer: Optional[cv2.VideoWriter] = None
+        self._video_path: Optional[Path] = None
+        self._video_size: Optional[Tuple[int, int]] = None
+        self._video_frames: int = 0
+        self._video_failed: bool = False
 
         self.last_cte_cm: Dict[int, float] = {}
         self.last_start_status: Dict[int, StartAlignmentStatus] = {}
@@ -306,12 +317,67 @@ class TrajectoryOverlayManager:
     def active(self) -> Optional[ReferenceTrajectory]:
         return self.trajectories.get(self.active_key) if self.active_key else None
 
+    def _release_video_writer(self) -> Tuple[Optional[Path], int]:
+        """Đóng VideoWriter nếu đang mở và trả về (đường dẫn file, số frame đã ghi)."""
+        path = self._video_path
+        frames = self._video_frames
+        if self._video_writer is not None:
+            self._video_writer.release()
+            self._video_writer = None
+        self._video_path = None
+        self._video_size = None
+        self._video_frames = 0
+        self._video_failed = False
+        return path, frames
+
+    def close(self) -> None:
+        """Giải phóng tài nguyên VideoWriter khi tắt chương trình."""
+        self._release_video_writer()
+
+    def write_video_frame(self, frame_bgr: Optional[np.ndarray]) -> None:
+        """Lưu lại frame HUD hoàn chỉnh và ghi vào file .mp4 khi đang ở STATE 2 (RUNNING)."""
+        if frame_bgr is None or frame_bgr.size == 0:
+            return
+        self.last_rendered_view = frame_bgr
+
+        if not self.is_running or not self.record_video or self._video_failed:
+            return
+
+        if self._video_writer is None:
+            self.runs_dir.mkdir(parents=True, exist_ok=True)
+            if not self.run_stamp:
+                self.run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            traj_tag = self.active.name if self.active is not None else "free_run"
+            mp4_path = self.runs_dir / f"run_{traj_tag}_{self.run_stamp}.mp4"
+            h, w = frame_bgr.shape[:2]
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+            writer = cv2.VideoWriter(str(mp4_path), fourcc, self.video_fps, (w, h))
+            if not writer.isOpened():
+                print(f"[WARN] Không thể mở VideoWriter cho {mp4_path}; bỏ qua quay video lượt này.")
+                self._video_failed = True
+                return
+            self._video_writer = writer
+            self._video_path = mp4_path
+            self._video_size = (w, h)
+            self._video_frames = 0
+
+        if self._video_size is not None:
+            tw, th = self._video_size
+            if frame_bgr.shape[1] != tw or frame_bgr.shape[0] != th:
+                frame_out = cv2.resize(frame_bgr, (tw, th), interpolation=cv2.INTER_AREA)
+            else:
+                frame_out = frame_bgr
+            self._video_writer.write(frame_out)
+            self._video_frames += 1
+
     def start_run(self) -> None:
-        """Chuyển từ State 1 (ALIGN) sang State 2 (RUNNING): xóa vệt cũ & bắt đầu ghi quỹ đạo."""
+        """Chuyển từ State 1 (ALIGN) sang State 2 (RUNNING): xóa vệt cũ & bắt đầu ghi quỹ đạo + video."""
+        self._release_video_writer()
         self.trails_cm.clear()
         self.run_records.clear()
         self.last_cte_cm.clear()
         self.run_start_ts = None
+        self.run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.state = self.STATE_RUNNING
 
         traj_name = self.active.name if self.active is not None else "free_run"
@@ -320,7 +386,8 @@ class TrajectoryOverlayManager:
             st = next(iter(self.last_start_status.values()))
             if not st.ready:
                 warn_note = f" (Luu y: sai so xuat phat Pos={st.pos_err_cm:.1f}cm, Yaw={st.yaw_err_deg:+.1f}deg)"
-        print(f"\n[STATE 2: RUNNING] Khoi hanh quy dao '{traj_name}'! Nhan [F] khi chay xong de luu CSV + anh.{warn_note}")
+        rec_txt = "CSV + anh + video MP4" if self.record_video else "CSV + anh"
+        print(f"\n[STATE 2: RUNNING] Khoi hanh quy dao '{traj_name}'! Nhan [F] khi chay xong de luu {rec_txt}.{warn_note}")
 
     def record_running_state(
         self,
@@ -374,14 +441,19 @@ class TrajectoryOverlayManager:
     def finish_and_save_run(
         self, final_frame_bgr: Optional[np.ndarray] = None
     ) -> Optional[Tuple[Path, Optional[Path]]]:
-        """Kết thúc State 2 (RUNNING): lưu file quỹ đạo .csv + lưu ảnh frame .png rồi quay về State 1 (ALIGN)."""
+        """Kết thúc State 2 (RUNNING): lưu file quỹ đạo .csv + ảnh frame .png + video .mp4 rồi quay về State 1 (ALIGN)."""
+        video_path, video_frames = self._release_video_writer()
+
         if not self.run_records:
+            if video_path is not None and video_path.exists() and video_frames == 0:
+                video_path.unlink(missing_ok=True)
             print("[INFO] Chưa có điểm quỹ đạo nào được ghi; quay về State 1 (ALIGN).")
             self.state = self.STATE_ALIGN
+            self.run_stamp = None
             return None
 
         self.runs_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = self.run_stamp or datetime.now().strftime("%Y%m%d_%H%M%S")
         traj_tag = self.active.name if self.active is not None else "free_run"
 
         csv_path = self.runs_dir / f"run_{traj_tag}_{stamp}.csv"
@@ -449,11 +521,14 @@ class TrajectoryOverlayManager:
         print(f"  File CSV     : {csv_path.resolve()}")
         if png_path is not None:
             print(f"  Anh frame    : {png_path.resolve()}")
+        if video_path is not None and video_frames > 0:
+            print(f"  Video MP4    : {video_path.resolve()} ({video_frames} frames @ {self.video_fps:.0f} FPS)")
         print("  -> Da quay ve STATE 1 (ALIGN) cho luot chay tiep theo.\n")
 
         self.state = self.STATE_ALIGN
         self.run_records.clear()
         self.run_start_ts = None
+        self.run_stamp = None
         return (csv_path, png_path)
 
     def check_start_pose(
@@ -557,7 +632,9 @@ class TrajectoryOverlayManager:
             st_txt = "STATE 1: ALIGN START  |  [R]=Khoi hanh  [1-4]=Doi quy dao"
             st_bg = (180, 100, 0)
         else:
-            st_txt = f"STATE 2: RUNNING ({len(self.run_records)} pts)  |  [F]=Ket thuc & Luu CSV+PNG"
+            rec_badge = " [REC MP4]" if self.record_video else ""
+            save_hint = "CSV+PNG+MP4" if self.record_video else "CSV+PNG"
+            st_txt = f"STATE 2: RUNNING{rec_badge} ({len(self.run_records)} pts)  |  [F]=Ket thuc & Luu {save_hint}"
             st_bg = (0, 140, 0)
         (sw, sh), _ = cv2.getTextSize(st_txt, cv2.FONT_HERSHEY_SIMPLEX, 0.52, 2)
         cv2.rectangle(out, (out.shape[1] - sw - 20, 6), (out.shape[1] - 6, sh + 18), st_bg, -1)

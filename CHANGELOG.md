@@ -4,6 +4,8 @@ Theo dõi ngắn gọn các lần cập nhật code của dự án **`overhead_a
 
 | Thời gian | Nơi thay đổi | Lý do ngắn gọn |
 |-----------|--------------|----------------|
+| `2026-12-30 16:48` | `config/calibration_data.npz`, `tools/measure_grid_accuracy.py`, `tools/measure_floor_tags.py` | Thêm tool tự đo lưới 45 điểm (60×60 cm, giữ 5s/điểm); backup calib 5 điểm sang `config/calibration_data_backup_5pt_20261230.npz` và tối ưu lại `D` (5 hệ số) + `H` trên đủ 45 điểm (`RMSE` giảm từ `1.63 cm` → **`0.52 cm`**, `Max` từ `3.04 cm` → **`1.15 cm`**). |
+| `2026-12-28 13:30` | `src/trajectory_overlay.py`, `main.py`, `config/system_config.yaml` | Tự động quay video **MP4** (`runs/run_<traj>_<timestamp>.mp4`) toàn bộ khung hình HUD top-down (kèm thanh tọa độ, quỹ đạo xanh & vệt cam xe chạy) khi ở `STATE 2: RUNNING` (bấm `R` bắt đầu quay, bấm `F` lưu đồng bộ `.csv` + `.png` + `.mp4`); thêm cờ `--no-video` và `--video-fps`. |
 | `2026-12-24 20:22` | `src/preprocessor.py`, `main.py`, `config/system_config.yaml` | Bổ sung bộ cân bằng tương phản cục bộ **CLAHE** (`clip_limit=2.0`, `tile_grid=[8,8]`) sau `cv2.remap()`, giảm `camera.exposure` xuống `-7.0`, chỉnh `decode_sharpening: 0.5`, `min_decision_margin: 15.0`, và `max_occlusion_s: 0.35` để chống lóa đèn trần phản chiếu dưới sàn. |
 | `2026-12-24 15:40` | `main.py` (`draw_birdseye_hud`) | Đưa tọa độ xe (`X, Y, Yaw, v`) lên thanh nền tối riêng ở phía trên cùng (`4` số thập phân cho `X, Y`, `2` số cho `Yaw`), tránh chữ đè lên mũi tên xanh và đường quỹ đạo để dễ đọc/copy sang Pi. |
 | `2026-12-24` | `runs/24.12/`, `runs/C_*.csv/.png`, `logs/`, `pi_logs/` | Lưu dữ liệu chạy thực nghiệm ngày 24/12 (A × 4 mode, B × 4 mode, C × 4 mode) và log Pi (`log A+B+C_fixed`) phục vụ đối chiếu Camera vs Pi EKF. |
