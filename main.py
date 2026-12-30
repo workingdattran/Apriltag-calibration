@@ -410,7 +410,7 @@ def main() -> None:
     camera.start()
     frame_size = camera.frame_size
 
-    # Stage 1: Preprocessor (precomputed LUT remap + optional CLAHE anti-glare)
+    # Stage 1: Preprocessor (precomputed LUT remap + anti-glare + optional CLAHE)
     clahe_grid = calib_cfg.get("clahe_tile_grid", [8, 8])
     preprocessor = ImagePreprocessor(
         K=calib_data["K"],
@@ -420,6 +420,9 @@ def main() -> None:
         clahe_enabled=bool(calib_cfg.get("clahe_enabled", False)),
         clahe_clip_limit=float(calib_cfg.get("clahe_clip_limit", 2.0)),
         clahe_tile_grid=(int(clahe_grid[0]), int(clahe_grid[1])),
+        anti_glare_enabled=bool(calib_cfg.get("anti_glare_enabled", False)),
+        glare_threshold=int(calib_cfg.get("glare_threshold", 225)),
+        glare_target=int(calib_cfg.get("glare_target", 190)),
     )
 
     # Stage 2: AprilTag Detector (tag36h11)
@@ -541,8 +544,12 @@ def main() -> None:
             # Stage 1: Grayscale + precomputed LUT undistortion
             gray_undist = preprocessor.process(packet.frame)
 
-            # Stage 2: AprilTag detection
+            # Stage 2: AprilTag detection (+ automatic glare-rescue fallback if missed)
             detections = detector.detect(gray_undist)
+            if not detections and preprocessor.anti_glare_enabled:
+                detections = detector.detect(
+                    preprocessor.process_glare_fallback(gray_undist)
+                )
 
             # Stage 3 & Stage 4: Homography -> Thales Parallax -> Rear-Axle SI Pose
             measurements: List[VehicleMeasurement] = []

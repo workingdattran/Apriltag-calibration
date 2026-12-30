@@ -25,11 +25,18 @@ class ImagePreprocessor:
         clahe_enabled: bool = False,
         clahe_clip_limit: float = 2.0,
         clahe_tile_grid: Tuple[int, int] = (8, 8),
+        anti_glare_enabled: bool = False,
+        glare_threshold: int = 225,
+        glare_target: int = 190,
     ) -> None:
         self.K = np.asarray(K, dtype=np.float64).reshape(3, 3)
         self.D = np.asarray(D, dtype=np.float64).ravel()
         self.width, self.height = int(image_size[0]), int(image_size[1])
         self.alpha = float(alpha)
+        self.anti_glare_enabled = bool(anti_glare_enabled)
+        self.glare_threshold = int(np.clip(glare_threshold, 150, 250))
+        self.glare_target = int(np.clip(glare_target, 120, self.glare_threshold))
+        self._glare_lut = self._build_glare_lut(self.glare_threshold, self.glare_target) if self.anti_glare_enabled else None
         self._clahe = (
             cv2.createCLAHE(
                 clipLimit=float(clahe_clip_limit),
@@ -92,8 +99,33 @@ class ImagePreprocessor:
         raw, _ = cv2.projectPoints(obj, zero, zero, self.K, self.D)
         return raw.reshape(-1, 2)
 
+    @staticmethod
+    def _build_glare_lut(threshold: int, target: int) -> np.ndarray:
+        """Build 256-entry soft-knee highlight compression LUT to suppress specular floor glare."""
+        x = np.arange(256, dtype=np.float64)
+        lut = x.copy()
+        # Keep dark & mid-tones (0..target) untouched; softly compress highlights above target
+        hi = x > target
+        span = max(255.0 - target, 1.0)
+        t = (x[hi] - target) / span
+        # Smoothly compress [target..255] into [target..target + 18] so glare bars don't blow out local contrast
+        compressed = target + 18.0 * (1.0 - np.exp(-2.5 * t))
+        # Extra gentle roll-off for fully saturated glare >= threshold
+        sat = x > threshold
+        lut[hi] = compressed
+        lut[sat] = np.minimum(lut[sat], target + 16.0)
+        return np.clip(np.round(lut), 0, 255).astype(np.uint8)
+
+    def process_glare_fallback(self, gray_undist: np.ndarray) -> np.ndarray:
+        """Aggressive local illumination normalization (Retinex-lite) used only when primary pass misses tag."""
+        bg = cv2.GaussianBlur(gray_undist, (51, 51), 0)
+        norm = cv2.divide(gray_undist, np.maximum(bg, 1), scale=175.0)
+        if self._clahe is not None:
+            return self._clahe.apply(norm)
+        return norm
+
     def process(self, frame: np.ndarray) -> np.ndarray:
-        """Convert BGR frame to Grayscale, undistort via precomputed LUT remap, and apply optional CLAHE."""
+        """Convert BGR frame to Grayscale, undistort via precomputed LUT remap, and apply anti-glare + CLAHE."""
         if frame.ndim == 3:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         else:
@@ -106,6 +138,8 @@ class ImagePreprocessor:
             interpolation=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_CONSTANT,
         )
+        if self._glare_lut is not None:
+            undist = cv2.LUT(undist, self._glare_lut)
         if self._clahe is not None:
             return self._clahe.apply(undist)
         return undist

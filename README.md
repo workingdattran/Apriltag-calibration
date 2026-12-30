@@ -141,3 +141,88 @@ Written asynchronously via `queue.Queue` to `logs/nmpc_localization_<timestamp>.
 ```text
 timestamp_s,dt_s,tag_id,x_m,y_m,yaw_rad,v_mps,omega_radps,tracking_valid,latency_ms
 ```
+
+---
+
+## Tổng hợp các lệnh Terminal thường dùng (Thực nghiệm sân `480 × 240 cm`)
+
+### 1. Chạy theo dõi xe + vẽ quỹ đạo + quay video MP4 (2 trạng thái `ALIGN -> RUNNING`)
+```powershell
+# Chạy chính thức với quỹ đạo A (đổi A/B/C/D bằng phím 1/2/3/4 trên cửa sổ HUD)
+python main.py --source 1 --display --birdseye --traj A
+
+# Tắt tự động quay video MP4 (chỉ lưu CSV + PNG)
+python main.py --source 1 --display --birdseye --traj A --no-video
+
+# Chỉnh FPS cho file video MP4 xuất ra
+python main.py --source 1 --display --birdseye --traj A --video-fps 25
+```
+**Phím nóng trong cửa sổ HUD:**
+- `1`, `2`, `3`, `4`: Đổi quỹ đạo tham chiếu `A`, `B`, `C`, `D` (khi đang ở `STATE 1: ALIGN`).
+- `R`: Chuyển sang `STATE 2: RUNNING [REC MP4]` (bắt đầu vẽ vệt cam, ghi CSV và quay video MP4).
+- `F` (hoặc `S`): Kết thúc lượt chạy, tự động lưu đồng bộ `.csv` + `.png` + `.mp4` vào `runs/` và quay về `STATE 1: ALIGN`.
+- `C`: Xóa vệt cam đã vẽ trên màn hình.
+- `Q` / `ESC`: Thoát chương trình.
+
+### 2. Đo độ chính xác toàn sân (lưới 45 điểm `60 × 60 cm`) & đo tọa độ Tag
+```powershell
+# Đo tự động lưới 45 điểm (0..480 x 0..240 cm, bước 60 cm) bằng Tag 11, giữ 5 giây/điểm
+python tools/measure_grid_accuracy.py --source 1 --tag-id 11 --hold-seconds 5
+
+# Đo nối tiếp từ file CSV đang đo dở
+python tools/measure_grid_accuracy.py --source 1 --tag-id 11 --resume runs/grid_tag11_YYYYMMDD_HHMMSS.csv
+
+# Xem trực tiếp tọa độ tất cả AprilTag đang có trên sàn (3 số lẻ cm / 5 số lẻ m, bấm SPACE để in mốc)
+python tools/measure_floor_tags.py --source 1 --live --tag-height-cm 0.0
+
+# Chụp 1 lần in ra terminal tọa độ các tag đang thấy
+python tools/measure_floor_tags.py --source 1 --tag-height-cm 0.0
+```
+
+### 3. Đo khoảng cách 2 điểm & kiểm tra bản đồ Top-Down
+```powershell
+# Đo khoảng cách giữa 2 điểm bất kỳ trên map (click chuột chọn 2 điểm)
+python tools/validate_metric_lines.py --source 1 --mode click --tag-height-cm 0.0
+
+# Xem trước ảnh Top-Down kèm lưới ô gạch
+python tools/preview_birdseye.py --source 1
+```
+
+### 4. Hiệu chỉnh (Calibration) & tạo AprilTag in
+```powershell
+# Hiệu chỉnh méo ống kính (K, D) từ ảnh bàn cờ
+python tools/calibrate_intrinsics.py --source 1 --cols 9 --rows 6 --square-cm 2.5
+
+# Hiệu chỉnh Homography (H) bằng click 4 góc hoặc tự động bằng tag sàn
+python tools/calibrate_homography.py --source 1 --mode click
+python tools/calibrate_homography.py --source 1 --mode tags --ref-points config/ref_tags_example.yaml
+
+# Tinh chỉnh lại vị trí 4 điểm mốc trên lưới bàn cờ
+python tools/adjust_ref_points.py --source 1
+
+# Tạo file ảnh/PDF AprilTag in chuẩn kích thước 15.1 x 15.1 cm
+python tools/generate_printable_markers.py
+```
+
+### 5. Lệnh phía Raspberry Pi 4 (chạy NMPC/RL V11.3 & tải log về Windows)
+```bash
+# Trên Pi 4: kích hoạt venv có CasADi & cập nhật nhánh mới nhất
+cd ~/Documents/nmpc_rl_V112/deployment_cpp14
+source ~/venvs/nmpc_rl/bin/activate
+git fetch origin
+git checkout -B experimental_deployment origin/experimental_deployment
+
+# Kiểm tra offline trước khi chạy xe thật
+bash tools/check_v113.sh
+
+# Chạy thực nghiệm từng lượt (nhập X Y YAW từ thanh tọa độ trên cùng của HUD AprilTag)
+# run_test fixed A | run_test actor_adapt A | run_test critic_adapt A | run_test full_adapt A
+# (tương tự cho B, C-extended, D)
+
+# Nén toàn bộ kết quả trên Pi
+tar --exclude='*.tar.gz' -czf "${OUT}.tar.gz" "$OUT"
+```
+```powershell
+# Trên Windows: tải file log nén từ Pi về máy
+scp pi@192.168.1.139:/home/pi/Documents/nmpc_rl_V112/deployment_cpp14/hardware_runs/V114B2_ABCD_4MODE_*.tar.gz .
+```

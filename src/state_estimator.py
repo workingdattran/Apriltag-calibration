@@ -51,12 +51,14 @@ class VehicleKalmanFilter:
         meas_std_y_m: float = 0.005,
         meas_std_yaw_rad: float = 0.02,
         initial_cov_diag: Sequence[float] = (0.05, 0.05, 1.0, 1.0, 0.1, 1.0),
+        max_jump_m: float = 0.35,
     ) -> None:
         self.tag_id = int(tag_id)
         self.max_occlusion_s = float(max_occlusion_s)
         self.default_dt_s = float(default_dt_s)
         self.min_dt_s = float(min_dt_s)
         self.max_dt_s = float(max_dt_s)
+        self.max_jump_m = float(max_jump_m)
 
         self.q_xy_var = float(accel_xy_mps2) ** 2
         self.q_yaw_var = float(accel_yaw_radps2) ** 2
@@ -164,17 +166,27 @@ class VehicleKalmanFilter:
         self.last_predict_t = timestamp_s
         return dt
 
-    def update(self, measurement: VehicleMeasurement, timestamp_s: float) -> None:
-        """Run Kalman Filter measurement update with +/-pi yaw innovation unwrapping."""
+    def update(self, measurement: VehicleMeasurement, timestamp_s: float) -> bool:
+        """Run Kalman Filter measurement update with +/-pi yaw unwrapping & glare outlier jump gate."""
         if not self.initialized:
             self.initialize(measurement, timestamp_s)
-            return
+            return True
 
         z = np.array(
             [measurement.x_m, measurement.y_m, wrap_angle_pi(measurement.yaw_rad)],
             dtype=np.float64,
         )
         pred_z = self.H @ self.x
+
+        # Reject impossible single-frame glare glitch jumps while recently locked
+        if (
+            self.max_jump_m > 0.0
+            and self.last_meas_t is not None
+            and (timestamp_s - self.last_meas_t) <= max(0.5, self.max_occlusion_s)
+        ):
+            jump_m = float(math.hypot(z[0] - pred_z[0], z[1] - pred_z[1]))
+            if jump_m > self.max_jump_m:
+                return False
 
         # Unwrap yaw innovation to prevent +/-pi discontinuity jumps
         innov = z - pred_z
@@ -195,6 +207,7 @@ class VehicleKalmanFilter:
         I_KH = self._I6 - K @ self.H
         self.P = I_KH @ self.P @ I_KH.T + K @ self.R @ K.T
         self.last_meas_t = timestamp_s
+        return True
 
     def get_state(self, timestamp_s: float, dt_s: float, occluded: bool) -> VehicleState:
         """Build VehicleState snapshot including longitudinal velocity and validity flag."""
@@ -247,6 +260,7 @@ class MultiVehicleStateEstimator:
             initial_cov_diag=self._kf_config.get(
                 "initial_covariance_diag", (0.05, 0.05, 1.0, 1.0, 0.1, 1.0)
             ),
+            max_jump_m=float(self._kf_config.get("max_jump_m", 0.35)),
         )
 
     def step(
@@ -275,8 +289,8 @@ class MultiVehicleStateEstimator:
 
             dt_s = kf.predict(timestamp_s)
             if meas is not None:
-                kf.update(meas, timestamp_s)
-                states.append(kf.get_state(timestamp_s, dt_s=dt_s, occluded=False))
+                accepted = kf.update(meas, timestamp_s)
+                states.append(kf.get_state(timestamp_s, dt_s=dt_s, occluded=not accepted))
             else:
                 states.append(kf.get_state(timestamp_s, dt_s=dt_s, occluded=True))
 
